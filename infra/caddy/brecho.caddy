@@ -1,0 +1,116 @@
+# Esquema explicito http+https: Caddy serve nas duas portas e NAO redireciona
+# (necessario porque o Cloudflare conecta no origin via HTTP — modo Flexible).
+# Cloudflare termina o TLS publico; o cert do Caddy cobre o caso Full/direto.
+http://seu-dominio.com, https://seu-dominio.com {
+    encode gzip zstd
+
+    # ── API JSON ───────────────────────────────────────────────────────────────
+    handle /api/* {
+        root * /var/www/marketplace/public
+        php_fastcgi unix//run/php/php8.4-fpm.sock
+    }
+
+    # ── Admin panel (Filament — Livewire SSR) ──────────────────────────────────
+    handle /admin* {
+        root * /var/www/marketplace/public
+        php_fastcgi unix//run/php/php8.4-fpm.sock
+        file_server
+    }
+
+    # ── Livewire (AJAX updates, upload, livewire.js) ───────────────────────────
+    # Livewire usa prefixo com hash: /livewire-{hash}/update e /livewire-{hash}/livewire.min.js
+    # handle /livewire/* NÃO captura esse padrão — usar /livewire* (sem barra).
+    # Cache-Control no-store: impede o Cloudflare de cachear essa rota DINÂMICA.
+    # (Sem isso, se o origin retornar HTML por engano, o CF cacheia text/html e o
+    #  browser recusa o livewire.min.js por MIME inválido → Livewire não inicializa.)
+    handle /livewire* {
+        root * /var/www/marketplace/public
+        header Cache-Control "no-store, no-cache, must-revalidate"
+        php_fastcgi unix//run/php/php8.4-fpm.sock
+    }
+
+    # ── Filament static assets (css/js/fonts publicados por filament:assets) ───
+    handle /css/filament/* {
+        root * /var/www/marketplace/public
+        file_server
+    }
+    handle /js/filament/* {
+        root * /var/www/marketplace/public
+        file_server
+    }
+    handle /fonts/* {
+        root * /var/www/marketplace/public
+        file_server
+    }
+
+    # ── Uploads (storage:link) ─────────────────────────────────────────────────
+    handle /storage/* {
+        root * /var/www/marketplace/public
+        file_server
+    }
+
+    # ── Filament/Livewire published vendor assets ──────────────────────────────
+    handle /vendor/* {
+        root * /var/www/marketplace/public
+        file_server
+    }
+
+    # ── Horizon dashboard ──────────────────────────────────────────────────────
+    handle /horizon* {
+        root * /var/www/marketplace/public
+        php_fastcgi unix//run/php/php8.4-fpm.sock
+        file_server
+    }
+
+    # ── Broadcasting auth (canais privados do Echo, modo cookie) ────────────────
+    # Autoriza canais privados via sessão (cookie). Sem esta rota, /broadcasting/auth
+    # cairia no fallback do SPA (index.html) e a autorização falharia.
+    handle /broadcasting/* {
+        root * /var/www/marketplace/public
+        php_fastcgi unix//run/php/php8.4-fpm.sock
+    }
+
+    # ── CSRF cookie (Sanctum SPA) ───────────────────────────────────────────────
+    handle /sanctum/* {
+        root * /var/www/marketplace/public
+        php_fastcgi unix//run/php/php8.4-fpm.sock
+    }
+
+    # ── Frontend SPA (Vue) — fallback ──────────────────────────────────────────
+    handle {
+        root * /var/www/loja
+
+        # Defesa em profundidade: nunca servir dotfiles (.env, .git, etc.) caso
+        # algum acabe na raiz da SPA. Preserva /.well-known (ACME/certs).
+        @dotfiles path_regexp /\.(?!well-known)
+        respond @dotfiles 404
+
+        try_files {path} /index.html
+        file_server
+
+        # CSP só na SPA (não no /admin do Filament, que usa inline scripts).
+        # script-src 'self' bloqueia execução de scripts inline/injetados —
+        # defesa em profundidade contra XSS. A autenticação é por cookie de
+        # sessão httpOnly (Sanctum SPA), invisível ao JS; não há token em
+        # localStorage. style-src 'unsafe-inline' é necessário porque o app usa
+        # atributos style= inline em toda parte.
+        # Ajuste connect-src/img-src conforme os domínios reais (API, websocket,
+        # CDN de imagens). Validar carregando a SPA após o build.
+        header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+    }
+
+    header {
+        X-Frame-Options SAMEORIGIN
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        -Server
+    }
+
+    log {
+        output file /var/log/caddy/brecho_access.log {
+            roll_size 100mb
+            roll_keep 5
+        }
+    }
+}

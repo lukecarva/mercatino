@@ -1,0 +1,276 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false   # nunca cancela um deploy em andamento
+
+env:
+  APP_DIR: /var/www/marketplace
+  FRONT_DIR: /var/www/loja
+
+jobs:
+  # ──────────────────────────────────────────────
+  # 1. Testes do backend (Laravel)
+  # ──────────────────────────────────────────────
+  test-backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    # Sem serviço MySQL — usa SQLite in-memory para eliminar dependência Docker Hub
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,ctype,curl,dom,fileinfo,intl,mbstring,openssl,pcntl,pdo,pdo_sqlite,sqlite,tokenizer,xml,zip
+          coverage: none
+
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: api/vendor
+          key: composer-${{ hashFiles('api/composer.lock') }}
+
+      - name: Install dependencies
+        run: cd api && composer install --optimize-autoloader --no-interaction
+
+      - name: Prepare .env test
+        run: |
+          cd api
+          cp .env.example .env
+          sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=sqlite/' .env
+          echo "DB_DATABASE=:memory:" >> .env
+          sed -i 's/CACHE_STORE=.*/CACHE_STORE=array/' .env
+          sed -i 's/QUEUE_CONNECTION=.*/QUEUE_CONNECTION=sync/' .env
+          php artisan key:generate
+
+      - name: Run migrations
+        run: cd api && php artisan migrate --force
+
+      - name: Run tests
+        run: cd api && vendor/bin/phpunit --stop-on-failure
+
+  # ──────────────────────────────────────────────
+  # 2. Build do frontend (Vue + Vite)
+  # ──────────────────────────────────────────────
+  build-frontend:
+    name: Build Frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: loja/package-lock.json
+
+      - name: Install dependencies
+        run: cd loja && npm ci
+
+      - name: Build
+        run: cd loja && npm run build
+        env:
+          VITE_API_URL: https://${{ secrets.APP_DOMAIN }}/api/v1
+          VITE_WS_HOST: ${{ secrets.APP_DOMAIN }}
+          VITE_WS_PORT: 443
+          VITE_WS_KEY: marketplace-key
+          VITE_APP_NAME: Marketplace
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: loja/dist/
+          retention-days: 1
+
+  # ──────────────────────────────────────────────
+  # 3. Deploy Backend → servidor
+  # ──────────────────────────────────────────────
+  deploy-backend:
+    name: Deploy Backend
+    needs: [test-backend, build-frontend]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Send backend files
+        run: |
+          tar --exclude='api/vendor' \
+              --exclude='api/.env' \
+              --exclude='api/storage/framework/cache' \
+              --exclude='api/storage/logs' \
+              --exclude='api/bootstrap/cache' \
+              -czf backend.tar.gz api/
+          scp -i ~/.ssh/deploy_key backend.tar.gz ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/tmp/backend.tar.gz
+          scp -i ~/.ssh/deploy_key infra/caddy/brecho.caddy ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/tmp/brecho.caddy
+
+      - name: Deploy & migrate
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
+            APP_DIR=/var/www/marketplace \
+            bash -s << 'ENDSSH'
+            set -e
+
+            echo "▶ Extraindo arquivos..."
+            tar -xzf /tmp/backend.tar.gz -C /tmp/
+            rsync -a --delete \
+              --exclude='.env' \
+              --exclude='vendor/' \
+              --exclude='storage/framework/cache/' \
+              --exclude='storage/logs/' \
+              --exclude='bootstrap/cache/' \
+              /tmp/api/ "$APP_DIR/"
+            rm -rf /tmp/api /tmp/backend.tar.gz
+
+            cd "$APP_DIR"
+
+            echo "▶ Composer install..."
+            php8.4 /usr/local/bin/composer install \
+              --no-dev --optimize-autoloader --no-interaction --quiet
+
+            echo "▶ Permissões..."
+            chown -R www-data:www-data storage bootstrap/cache public
+            chmod -R 775 storage bootstrap/cache public
+
+            echo "▶ Garantindo variáveis obrigatórias no .env..."
+            grep -q '^ASSET_URL=' .env || echo 'ASSET_URL=https://${{ secrets.APP_DOMAIN }}' >> .env
+
+            echo "▶ Cache..."
+            find storage/framework/cache -type f ! -name '.gitignore' -delete 2>/dev/null || true
+            rm -f bootstrap/cache/*.php
+            sudo -u www-data php8.4 artisan config:cache
+            sudo -u www-data php8.4 artisan route:cache
+            sudo -u www-data php8.4 artisan view:cache
+
+            echo "▶ Migrations..."
+            sudo -u www-data php8.4 artisan migrate --force
+
+            echo "▶ Filament assets..."
+            sudo -u www-data php8.4 artisan filament:assets
+            sudo -u www-data php8.4 artisan storage:link || true
+
+            echo "▶ Restart PHP-FPM..."
+            systemctl restart php8.4-fpm
+
+            echo "▶ Atualizando config do brecho no Caddy (arquivo isolado)..."
+            mkdir -p /etc/caddy/sites-enabled
+            mkdir -p /var/log/caddy
+            # garante que o caddy (User=caddy) consegue escrever os logs
+            chown caddy:caddy /var/log/caddy
+            touch /var/log/caddy/brecho_access.log
+            chown caddy:caddy /var/log/caddy/brecho_access.log
+            # backup APENAS do arquivo do brecho, nunca do Caddyfile principal
+            cp /etc/caddy/sites-enabled/brecho.caddy /etc/caddy/sites-enabled/brecho.caddy.bak 2>/dev/null || true
+            cp /tmp/brecho.caddy /etc/caddy/sites-enabled/brecho.caddy
+            rm -f /tmp/brecho.caddy
+            if caddy validate --config /etc/caddy/Caddyfile; then
+              systemctl reload caddy && echo "✅ Caddy recarregado"
+            else
+              echo "⚠️ Caddyfile invalido — revertendo brecho.caddy"
+              if [ -f /etc/caddy/sites-enabled/brecho.caddy.bak ]; then
+                cp /etc/caddy/sites-enabled/brecho.caddy.bak /etc/caddy/sites-enabled/brecho.caddy
+              else
+                rm -f /etc/caddy/sites-enabled/brecho.caddy
+              fi
+              caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+              exit 1
+            fi
+
+            echo "✅ Backend deployed!"
+          ENDSSH
+
+  # ──────────────────────────────────────────────
+  # 4. Deploy Frontend → servidor
+  # ──────────────────────────────────────────────
+  deploy-frontend:
+    name: Deploy Frontend
+    needs: [build-frontend, deploy-backend]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+
+      - name: Send frontend to server
+        run: |
+          tar -czf frontend.tar.gz dist/
+          scp -i ~/.ssh/deploy_key frontend.tar.gz ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/tmp/frontend.tar.gz
+
+      - name: Extract on server
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
+            FRONT_DIR=/var/www/loja \
+            bash -s << 'ENDSSH'
+            set -e
+            tar -xzf /tmp/frontend.tar.gz -C /tmp/
+            rsync -a --delete /tmp/dist/ "$FRONT_DIR/"
+            rm -rf /tmp/dist /tmp/frontend.tar.gz
+            chown -R www-data:www-data "$FRONT_DIR"
+            echo "✅ Frontend deployed!"
+          ENDSSH
+
+  # ──────────────────────────────────────────────
+  # 5. Smoke test
+  # ──────────────────────────────────────────────
+  smoke-test:
+    name: Smoke Test
+    needs: [deploy-backend, deploy-frontend]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Test origin directly (bypass Cloudflare)
+        run: |
+          echo "--- Bate no IP direto (sem Cloudflare) ---"
+          HTTP=$(curl -s -o /tmp/origin.txt -w "%{http_code}" \
+            http://${{ secrets.SSH_HOST }}/api/v1/plans \
+            -H 'Host: ${{ secrets.APP_DOMAIN }}' \
+            -H 'Accept: application/json' \
+            --max-time 10)
+          echo "Origin HTTP status: $HTTP"
+          head -c 300 /tmp/origin.txt
+          echo ""
+
+      - name: Test API health
+        run: |
+          sleep 10
+          HTTP=$(curl -s -o /tmp/api.txt -w "%{http_code}" \
+            https://${{ secrets.APP_DOMAIN }}/api/v1/plans \
+            -H 'Accept: application/json')
+          echo "HTTP status: $HTTP"
+          echo "Response (500 chars):"
+          head -c 500 /tmp/api.txt
+          echo ""
+          [ "$HTTP" = "200" ] || { echo "❌ API returned $HTTP"; exit 1; }
+          grep -q '"slug"' /tmp/api.txt || { echo "❌ slug not found in response"; exit 1; }
+          echo "✅ API OK"
+
+      - name: Test frontend
+        run: |
+          curl -sf https://${{ secrets.APP_DOMAIN }} | grep -q '<div id="app">'
+          echo "✅ Frontend OK"
