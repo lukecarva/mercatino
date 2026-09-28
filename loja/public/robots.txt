@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /conta/
+Disallow: /vender/
+Disallow: /checkout/
+Disallow: /mensagens/
+Disallow: /styleguide
+
+Sitemap: https://mercatino.com.br/sitemap.xml
