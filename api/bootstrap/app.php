@@ -22,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Expira ofertas pendentes cujo prazo (48h) venceu.
         $schedule->command('offers:expire')->hourly()->withoutOverlapping();
+
+        // Cancela pedidos não pagos (Pix expirado) e devolve os produtos à vitrine.
+        $schedule->command('orders:expire-unpaid')->everyFifteenMinutes()->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         // Confia no Cloudflare como proxy reverso (X-Forwarded-Proto: https, etc.)

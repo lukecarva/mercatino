@@ -10,6 +10,7 @@ use App\Models\LedgerEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\SubOrder;
 use App\Models\User;
 use App\Actions\Payment\ApprovePayment;
@@ -34,10 +35,23 @@ class CreateOrder
             $items = CartItem::with(['product.seller'])
                 ->where('user_id', $buyer->id)
                 ->get()
-                ->filter(fn ($i) => $i->product?->status === 'active');
+                ->filter(fn ($i) => $i->product !== null);
 
             if ($items->isEmpty()) {
                 throw ValidationException::withMessages(['cart' => ['Carrinho vazio ou sem itens disponíveis.']]);
+            }
+
+            // Trava as linhas dos produtos e revalida a disponibilidade dentro da
+            // transação. Um checkout concorrente do mesmo item bloqueia aqui até o
+            // commit, então só um pedido consegue marcar o produto como vendido.
+            $lockedStatus = Product::whereIn('id', $items->pluck('product_id'))
+                ->lockForUpdate()
+                ->pluck('status', 'id');
+
+            $items = $items->filter(fn ($i) => ($lockedStatus[$i->product_id] ?? null) === 'active');
+
+            if ($items->isEmpty()) {
+                throw ValidationException::withMessages(['cart' => ['Os itens do carrinho não estão mais disponíveis.']]);
             }
 
             // Aplica cupom
