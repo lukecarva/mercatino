@@ -215,4 +215,4 @@ topo de `api/.env.example`.
 
 ## Licença
 
-Distribuído sob a licença [MIT](LICENSE).
+[MIT](LICENSE).
