@@ -5,6 +5,7 @@
 ![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-8.3+-777BB4?logo=php&logoColor=white)
 ![Filament](https://img.shields.io/badge/Filament-5-FDAE4B?logo=laravel&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 Marketplace **C2C de moda circular** (brechó) para peças de marca autenticadas:
 qualquer usuário pode comprar e vender. O fluxo cobre a jornada completa —
@@ -214,4 +215,4 @@ topo de `api/.env.example`.
 
 ## Licença
 
-Projeto de portfólio. Uso e distribuição a critério do autor.
+Distribuído sob a licença [MIT](LICENSE).
