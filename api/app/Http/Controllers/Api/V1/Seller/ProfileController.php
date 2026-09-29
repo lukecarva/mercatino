@@ -27,7 +27,7 @@ class ProfileController extends Controller
             'store_name'  => ['sometimes', 'string', 'max:100',
                               "unique:seller_profiles,store_name,{$seller->id}"],
             'bio'         => ['nullable', 'string', 'max:2000'],
-            // mimes explícito: a regra 'image' sozinha aceita SVG (vetor de XSS).
+            // mimes explícito (bloqueia SVG).
             'logo'        => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],   // 2 MB
             'banner'      => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],   // 4 MB
             'remove_logo'   => ['nullable', 'boolean'],
@@ -64,10 +64,10 @@ class ProfileController extends Controller
             $data['banner'] = null;
         }
 
-        // If store_name changed, regenerate slug
+        // Regenera o slug quando o nome da loja muda.
         if (isset($data['store_name']) && $data['store_name'] !== $seller->store_name) {
             $data['slug'] = Str::slug($data['store_name']);
-            // Ensure uniqueness
+            // Garante unicidade.
             $base  = $data['slug'];
             $count = 1;
             while (

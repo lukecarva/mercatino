@@ -3,9 +3,7 @@ import { ref, computed } from 'vue'
 import api, { ensureCsrf } from '@/lib/api'
 import { createEcho, disconnectEcho } from '@/lib/echo'
 
-// Modo mock (demo sem backend) é dev-only. Os dados de mock são carregados por
-// import() dinâmico dentro de blocos import.meta.env.DEV: em produção o DEV é
-// false, o import() é eliminado e @/lib/mocks fica fora do bundle.
+// Modo mock (demo sem backend): dev-only, carregado por import() dinâmico.
 const MOCK_PASSWORD = '123456'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -15,9 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isSeller = computed(() => !!user.value?.is_seller)
   const isBuyer = computed(() => !!user.value)
 
-  // Modo mock (demo sem backend): sinalizado por flag no localStorage.
-  // Disponível APENAS em desenvolvimento — import.meta.env.DEV é false em
-  // produção, então todos os caminhos abaixo são eliminados do bundle (tree-shaking).
+  // Modo mock (dev-only): sinalizado por flag no localStorage.
   const isMock = () => import.meta.env.DEV && !!localStorage.getItem('auth_mock')
 
   async function fetchUser() {
@@ -42,8 +38,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(credentials) {
-    // Mock bypass (dev-only): qualquer MOCK_USER com senha "123456" autentica
-    // sem backend. Removido do bundle de produção via import.meta.env.DEV.
+    // Mock bypass (dev-only): MOCK_USER com senha "123456" autentica sem backend.
     if (import.meta.env.DEV) {
       const { MOCK_USERS } = await import('@/lib/mocks')
       const mockUser = MOCK_USERS.find(u => u.email === credentials.email)

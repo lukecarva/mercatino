@@ -1,15 +1,12 @@
 import axios from 'axios'
 
-// Modo cookie (Sanctum SPA): a sessão vai num cookie httpOnly e o CSRF num
-// cookie XSRF-TOKEN legível. `withCredentials: true` envia esses cookies e o
-// axios copia o XSRF-TOKEN para o header X-XSRF-TOKEN automaticamente.
+// Modo cookie (Sanctum SPA): sessão httpOnly + CSRF via cookie XSRF-TOKEN.
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
   withCredentials: true,
   xsrfCookieName: 'XSRF-TOKEN',
   xsrfHeaderName: 'X-XSRF-TOKEN',
-  // axios 1.x só envia o header XSRF automaticamente em same-origin; em dev o SPA
-  // (:5173) e a API (:8000) são origens distintas, então força o envio do token.
+  // Força o envio do token XSRF (origens distintas em dev).
   withXSRFToken: true,
   headers: {
     Accept: 'application/json',
@@ -17,7 +14,7 @@ const api = axios.create({
   },
 })
 
-// Raiz do backend (sem o sufixo /api/v1) para alcançar /sanctum/csrf-cookie.
+// Raiz do backend (para /sanctum/csrf-cookie).
 const API_ROOT = String(import.meta.env.VITE_API_URL || '').replace(/\/api\/v1\/?$/, '')
 
 // Garante o cookie CSRF antes de requisições que mutam estado (login/register/logout).
@@ -28,11 +25,7 @@ export async function ensureCsrf() {
   csrfReady = true
 }
 
-// Permite que a hidratação inicial (GET /me de um visitante) não force redirect ao login.
-// Uso: api.get('/me', { suppressAuthRedirect: true })
-
-// Modo mock (dev-only): curto-circuita a rede para o fallback MOCK_DATA das
-// queries. Em produção, import.meta.env.DEV é false e o bloco é eliminado do bundle.
+// Modo mock (dev-only): curto-circuita a rede para o fallback MOCK_DATA.
 api.interceptors.request.use((config) => {
   if (import.meta.env.DEV && localStorage.getItem('auth_mock')) {
     return Promise.reject(Object.assign(new Error('mock-mode'), { isMock: true }))

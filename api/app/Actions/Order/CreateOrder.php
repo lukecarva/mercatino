@@ -234,8 +234,7 @@ class CreateOrder
             'provider_data'      => $paymentData['provider_data'] ?? null,
         ]);
 
-        // Quando o gateway já devolve o pagamento aprovado (cartão aprovado na
-        // hora, ou cartão no modo mock), move o pedido para "pago" de imediato.
+        // Pagamento já aprovado pelo gateway: move o pedido para pago.
         if (in_array($paymentData['status'] ?? null, ['approved', 'paid'], true)) {
             $this->approvePayment->execute($payment);
         }

@@ -14,9 +14,7 @@ class WebhookController extends Controller
     {
         $dataId = (string) ($request->input('data.id') ?? $request->input('id') ?? '');
 
-        // Sem assinatura válida o webhook não é confiável: qualquer um poderia
-        // POSTar e marcar um pedido como pago (os provider_payment_id de mock
-        // são previsíveis). Exige HMAC do MercadoPago.
+        // Exige assinatura HMAC válida do MercadoPago.
         if (! $this->signatureIsValid($request, $dataId)) {
             Log::warning('MP Webhook: assinatura inválida ou ausente', ['data_id' => $dataId]);
 
@@ -46,7 +44,7 @@ class WebhookController extends Controller
         if ($status === 'paid') {
             $approvePayment->execute($payment);
         } else {
-            // failed/refunded/processing: limpa paid_at (não está pago).
+            // failed/refunded/processing: limpa paid_at.
             $payment->update(['status' => $status, 'paid_at' => null]);
         }
 
@@ -64,7 +62,7 @@ class WebhookController extends Controller
     {
         $secret = (string) config('services.mercadopago.webhook_secret', '');
 
-        // Sem segredo configurado não há como validar → não confiar no webhook.
+        // Sem segredo configurado: rejeita o webhook.
         if ($secret === '') {
             return false;
         }

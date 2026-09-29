@@ -8,8 +8,7 @@ use Illuminate\Support\Facades\URL;
 
 class DisputeEvidence extends Model
 {
-    // "evidence" é incontável no inflector, então o nome inferido seria
-    // 'dispute_evidence'; a migration criou 'dispute_evidences'.
+    // Plural irregular: a tabela é 'dispute_evidences'.
     protected $table = 'dispute_evidences';
 
     protected $fillable = ['dispute_id', 'uploader_id', 'path', 'description'];

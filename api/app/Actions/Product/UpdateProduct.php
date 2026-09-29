@@ -12,7 +12,7 @@ class UpdateProduct
         $imagePaths = $data['image_paths'] ?? null;
         unset($data['image_paths']);
 
-        // If content changed while active, reset to draft for re-moderation
+        // Conteúdo alterado em anúncio ativo volta para rascunho.
         $contentFields = ['title', 'description', 'price_cents', 'condition'];
         $needsReview   = collect($contentFields)->contains(fn ($f) => array_key_exists($f, $data));
 
@@ -22,18 +22,18 @@ class UpdateProduct
 
         $product->update($data);
 
-        // Replace images if new paths provided
+        // Substitui as imagens quando novos paths são enviados.
         if ($imagePaths !== null) {
             $existing = $product->images()->get()->keyBy('path');
 
-            // Delete only images removed from the list (triggers file deletion via model event)
+            // Remove apenas as imagens retiradas da lista.
             $existing->each(function ($img) use ($imagePaths) {
                 if (! in_array($img->path, $imagePaths)) {
                     $img->delete();
                 }
             });
 
-            // Update order for kept images; create records for new paths
+            // Atualiza a ordem das mantidas e cria registros para as novas.
             foreach ($imagePaths as $order => $path) {
                 if ($existing->has($path)) {
                     $existing[$path]->update(['order' => $order]);

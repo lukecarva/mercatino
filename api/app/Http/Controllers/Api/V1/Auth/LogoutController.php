@@ -12,14 +12,13 @@ class LogoutController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        // Modo token (Bearer): revoga o personal access token atual, se houver.
-        // Em modo cookie, currentAccessToken() é um TransientToken (não persistido).
+        // Revoga o access token atual no modo Bearer.
         $token = $request->user()?->currentAccessToken();
         if ($token !== null && ! $token instanceof TransientToken) {
             $token->delete();
         }
 
-        // Modo cookie (sessão): encerra a sessão e invalida o token CSRF.
+        // Modo cookie: encerra a sessão e invalida o token CSRF.
         if ($request->hasSession()) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();

@@ -36,8 +36,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      */
     protected function hideSensitiveRequestDetails(): void
     {
-        // Credenciais são SEMPRE redigidas (inclusive em local) — Telescope nunca
-        // deve persistir senha/token em texto puro, mesmo em failed requests.
+        // Credenciais sempre redigidas, inclusive em local.
         Telescope::hideRequestParameters([
             '_token',
             'password',

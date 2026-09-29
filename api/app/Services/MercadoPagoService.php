@@ -14,9 +14,7 @@ class MercadoPagoService
 
     public function __construct()
     {
-        // Cast para string: a chave de config existe como null quando a env não
-        // está definida (o default de config() não cobre null), o que quebraria
-        // a propriedade tipada. Sem token => modo mock (ver isFakeMode()).
+        // Cast para string; sem token configurado => modo mock.
         $this->accessToken = (string) config('services.mercadopago.access_token');
     }
 

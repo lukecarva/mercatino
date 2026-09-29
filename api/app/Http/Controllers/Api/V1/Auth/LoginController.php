@@ -13,12 +13,9 @@ class LoginController extends Controller
 {
     public function __invoke(LoginRequest $request, LoginUser $action): JsonResponse
     {
-        // Lança ValidationException (422) via handler global se as credenciais falharem.
         $user = $action->execute($request->validated());
 
-        // Modo cookie (Sanctum SPA): estabelece a sessão autenticada quando a
-        // requisição é stateful (vem de um domínio em SANCTUM_STATEFUL_DOMAINS).
-        // Em requisições sem sessão (ex.: clientes por token), apenas devolve o usuário.
+        // Modo cookie (SPA): autentica na sessão e regenera o ID.
         if ($request->hasSession()) {
             Auth::login($user, $request->boolean('remember'));
             $request->session()->regenerate();

@@ -14,8 +14,7 @@ class UpdateProductRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Sem 'active': o update genérico não ativa (evita pular a moderação).
-            // Ativação passa pelo admin ou pela máquina de estados (paused→active).
+            // Sem 'active': o update genérico não ativa o anúncio.
             'status'                 => ['sometimes', 'in:draft,pending_review,paused'],
             'title'                  => ['sometimes', 'string', 'max:200'],
             'description'            => ['sometimes', 'string', 'max:5000'],

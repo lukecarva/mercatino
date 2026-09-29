@@ -358,7 +358,7 @@ function validateStep(n) {
 
 async function nextStep() {
   if (!validateStep(step.value)) return
-  // Only auto-save once title exists (step 2 requires it, so step >= 2 is safe)
+  // Auto-save só depois que há título.
   if (step.value >= 2 && draft.value.title.trim()) await saveDraft(false)
   step.value++
 }

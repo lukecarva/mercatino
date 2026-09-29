@@ -76,8 +76,7 @@ const { mutate: save, isPending: saving } = useMutation({
   },
   onSuccess: (res) => {
     qc.setQueryData(['seller-profile'], res.data.data)
-    // Propagate store_name/slug to auth store so SellerLayout header and
-    // dashboard "Ver meu perfil" link reflect the change immediately.
+    // Propaga store_name/slug ao auth store (header e links atualizam na hora).
     authStore.updateUser({
       seller_profile: {
         ...(authStore.user?.seller_profile ?? {}),

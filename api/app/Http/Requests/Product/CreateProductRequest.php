@@ -17,8 +17,7 @@ class CreateProductRequest extends FormRequest
         $req     = $isDraft ? 'nullable' : 'required';
 
         return [
-            // Seller não pode criar já ativo: ativação só via aprovação do admin
-            // (ou paused→active na máquina de estados, para itens já aprovados).
+            // Seller não cria anúncio ativo: ativação é feita pelo admin.
             'status'                 => ['nullable', 'in:draft,pending_review'],
             'title'                  => [$req, 'string', 'max:200'],
             'description'            => [$req, 'string', 'max:5000'],

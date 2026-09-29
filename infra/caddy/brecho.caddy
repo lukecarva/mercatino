@@ -1,6 +1,4 @@
-# Esquema explicito http+https: Caddy serve nas duas portas e NAO redireciona
-# (necessario porque o Cloudflare conecta no origin via HTTP — modo Flexible).
-# Cloudflare termina o TLS publico; o cert do Caddy cobre o caso Full/direto.
+# http + https explícitos, sem redirect (Cloudflare Flexible conecta via HTTP).
 http://seu-dominio.com, https://seu-dominio.com {
     encode gzip zstd
 
@@ -18,11 +16,7 @@ http://seu-dominio.com, https://seu-dominio.com {
     }
 
     # ── Livewire (AJAX updates, upload, livewire.js) ───────────────────────────
-    # Livewire usa prefixo com hash: /livewire-{hash}/update e /livewire-{hash}/livewire.min.js
-    # handle /livewire/* NÃO captura esse padrão — usar /livewire* (sem barra).
-    # Cache-Control no-store: impede o Cloudflare de cachear essa rota DINÂMICA.
-    # (Sem isso, se o origin retornar HTML por engano, o CF cacheia text/html e o
-    #  browser recusa o livewire.min.js por MIME inválido → Livewire não inicializa.)
+    # Rota dinâmica; no-store evita o cache do Cloudflare.
     handle /livewire* {
         root * /var/www/marketplace/public
         header Cache-Control "no-store, no-cache, must-revalidate"
@@ -63,8 +57,6 @@ http://seu-dominio.com, https://seu-dominio.com {
     }
 
     # ── Broadcasting auth (canais privados do Echo, modo cookie) ────────────────
-    # Autoriza canais privados via sessão (cookie). Sem esta rota, /broadcasting/auth
-    # cairia no fallback do SPA (index.html) e a autorização falharia.
     handle /broadcasting/* {
         root * /var/www/marketplace/public
         php_fastcgi unix//run/php/php8.4-fpm.sock
@@ -80,22 +72,15 @@ http://seu-dominio.com, https://seu-dominio.com {
     handle {
         root * /var/www/loja
 
-        # Defesa em profundidade: nunca servir dotfiles (.env, .git, etc.) caso
-        # algum acabe na raiz da SPA. Preserva /.well-known (ACME/certs).
+        # Nunca servir dotfiles (.env, .git); preserva /.well-known.
         @dotfiles path_regexp /\.(?!well-known)
         respond @dotfiles 404
 
         try_files {path} /index.html
         file_server
 
-        # CSP só na SPA (não no /admin do Filament, que usa inline scripts).
-        # script-src 'self' bloqueia execução de scripts inline/injetados —
-        # defesa em profundidade contra XSS. A autenticação é por cookie de
-        # sessão httpOnly (Sanctum SPA), invisível ao JS; não há token em
-        # localStorage. style-src 'unsafe-inline' é necessário porque o app usa
-        # atributos style= inline em toda parte.
-        # Ajuste connect-src/img-src conforme os domínios reais (API, websocket,
-        # CDN de imagens). Validar carregando a SPA após o build.
+        # CSP só na SPA (o /admin do Filament usa inline scripts).
+        # Ajuste connect-src/img-src conforme os domínios reais.
         header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss: ws:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
     }
 

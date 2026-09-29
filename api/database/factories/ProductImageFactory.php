@@ -15,8 +15,7 @@ class ProductImageFactory extends Factory
 
     public function definition(): array
     {
-        // ProductImageResource serve URLs http diretamente, então usamos um
-        // serviço de placeholder (sem precisar de storage real para a demo).
+        // Usa serviço de placeholder (sem storage real na demo).
         return [
             'product_id' => Product::factory(),
             'path'       => 'https://picsum.photos/seed/' . fake()->unique()->slug() . '/800/1000',

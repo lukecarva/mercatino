@@ -13,8 +13,7 @@ const { data: order, isLoading, isError, refetch } = useQuery({
   queryKey: computed(() => ['order', code.value]),
   queryFn: () => api.get(`/orders/${code.value}`).then((r) => r.data.data),
   refetchInterval: (query) => {
-    // Continua polling enquanto o pagamento não estiver confirmado.
-    // No vue-query v5 o callback recebe o Query, não os dados.
+    // Continua o polling enquanto o pagamento não estiver confirmado.
     const current = query.state.data
     if (!current || current.payment_status === 'pending') return 5000
     return false

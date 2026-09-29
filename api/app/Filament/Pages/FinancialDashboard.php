@@ -18,7 +18,7 @@ class FinancialDashboard extends Page
 
     protected string $view = 'filament.pages.financial-dashboard';
 
-    // KPIs computados no mount e expostos ao blade via getViewData()
+    // KPIs computados no mount.
     public array $stats = [];
 
     public function mount(): void

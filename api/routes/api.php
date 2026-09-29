@@ -125,12 +125,10 @@ Route::prefix('v1')->group(function () {
         Route::post('me/saved-searches',            [\App\Http\Controllers\Api\V1\SavedSearchController::class, 'store']);
         Route::delete('me/saved-searches/{id}',     [\App\Http\Controllers\Api\V1\SavedSearchController::class, 'destroy']);
 
-        // Vendedor: onboarding (virar vendedor) é acessível a qualquer usuário
-        // autenticado — é o fluxo que atribui o papel 'seller'.
+        // Onboarding: aberto a qualquer usuário autenticado (atribui o papel 'seller').
         Route::post('seller/onboarding', [\App\Http\Controllers\Api\V1\Seller\OnboardingController::class, '__invoke']);
 
-        // Sprint 1 — Seller: demais rotas exigem o papel 'seller' (defesa em
-        // profundidade; os controllers já escopam por auth()->user()->sellerProfile).
+        // Sprint 1 — Seller: demais rotas exigem o papel 'seller'.
         Route::prefix('seller')->middleware('role:seller')->group(function () {
             Route::get('products',                          [\App\Http\Controllers\Api\V1\Seller\ProductController::class, 'index']);
             Route::get('products/{id}',                     [\App\Http\Controllers\Api\V1\Seller\ProductController::class, 'show']);

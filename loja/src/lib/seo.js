@@ -5,8 +5,7 @@
  */
 
 const APP_NAME = import.meta.env.VITE_APP_NAME ?? 'Marketplace'
-// No browser, window.location.origin sempre resolve; o fallback '' (URLs
-// relativas) cobre apenas contextos sem window (ex.: SSR/pre-render).
+// Fallback '' (URLs relativas) para contextos sem window.
 const BASE_URL = (typeof window !== 'undefined' && window.location?.origin) || ''
 
 /**

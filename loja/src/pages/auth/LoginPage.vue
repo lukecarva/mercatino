@@ -25,8 +25,7 @@ async function submit() {
     const redirect = route.query.redirect || '/'
     router.push(redirect)
   } catch (err) {
-    // Se o login salvou o token mas um efeito colateral (ex: WS) jogou erro,
-    // o usuário já está autenticado — redireciona normalmente.
+    // Login ok mesmo se um efeito colateral (WS) lançar erro.
     if (auth.isAuthenticated) {
       router.push(route.query.redirect || '/')
     } else if (err.response?.status === 422) {

@@ -24,9 +24,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Atrás do Cloudflare (Flexible SSL) o origin recebe HTTP e o Caddy sobrescreve
-        // X-Forwarded-Proto. Força HTTPS na geração de URLs (Livewire update URI, assets,
-        // links) para evitar mixed-content que impede o Livewire de inicializar.
+        // Força HTTPS na geração de URLs (origin atrás do Cloudflare Flexible).
         if (str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
         }
@@ -35,10 +33,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
-        // Rotas de autenticação: mais estrito que o global, para conter
-        // força-bruta de login e spam de registro/reset.
-        // - 5/min por (e-mail + IP): brute-force contra uma conta específica;
-        // - 20/min por IP: criação em massa com e-mails variados do mesmo IP.
+        // Rate limit de autenticação: 5/min por e-mail+IP e 20/min por IP.
         RateLimiter::for('auth', function (Request $request) {
             $email = Str::lower((string) $request->input('email'));
 

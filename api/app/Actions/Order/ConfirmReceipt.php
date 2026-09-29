@@ -22,13 +22,12 @@ class ConfirmReceipt
     public function execute(SubOrder $subOrder, bool $auto = false): ?SubOrder
     {
         return DB::transaction(function () use ($subOrder, $auto) {
-            // Re-carrega com lock para evitar liberação dupla sob concorrência
-            // (ex.: comprador confirma no mesmo instante em que o scheduler roda).
+            // Lock para evitar liberação dupla sob concorrência.
             $subOrder = SubOrder::whereKey($subOrder->getKey())->lockForUpdate()->firstOrFail();
 
             if (! in_array($subOrder->status, ['shipped', 'delivered'], true)) {
                 if ($auto) {
-                    return null; // já liberado/refundado ou ainda não enviado — nada a fazer
+                    return null; // nada a liberar
                 }
 
                 throw ValidationException::withMessages([

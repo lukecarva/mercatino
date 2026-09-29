@@ -15,7 +15,7 @@ class RegisterController extends Controller
     {
         $user = $action->execute($request->validated());
 
-        // Modo cookie (Sanctum SPA): já deixa o novo usuário autenticado na sessão.
+        // Modo cookie (SPA): autentica o novo usuário na sessão.
         if ($request->hasSession()) {
             Auth::login($user);
             $request->session()->regenerate();

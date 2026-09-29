@@ -8,7 +8,6 @@ class MessageFilterService
     private const PHONE_PATTERN = '/(?:\+?55[\s.\-]?)?(?:\(?\d{2}\)?[\s.\-]?)?(?:9[\s.\-]?)?\d{4}[\s.\-]?\d{4}/';
 
     // Número ofuscado com espaços/pontos/traços entre dígitos (ex: "9 8 7 6 5 4 3 2 1")
-    // Exige pelo menos 1 separador entre os primeiros dois dígitos → evita falso positivo em CEPs/SKUs consecutivos
     private const SPACED_PHONE_PATTERN = '/\d[\s.\-\/()]{1,2}\d(?:[\s.\-\/()]{0,2}\d){7,9}/';
 
     // E-mails, incluindo "@" com espaços ao redor

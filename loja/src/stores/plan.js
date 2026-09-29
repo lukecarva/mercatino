@@ -30,8 +30,7 @@ export const usePlanStore = defineStore('plan', () => {
       boostCreditsLeft.value = data.data.boost_credits_left ?? 0
       listingsUsed.value = data.data.listings_used ?? 0
     } catch {
-      // Fallback de demo apenas em dev (import() eliminado do bundle de produção).
-      // Em produção, estado fica nulo e os computeds caem nos defaults (vitrine).
+      // Fallback de demo apenas em dev.
       if (import.meta.env.DEV) {
         const { MOCK_PLANS, MOCK_SELLER_SUBSCRIPTION } = await import('@/lib/mocks')
         const mockSub = MOCK_SELLER_SUBSCRIPTION

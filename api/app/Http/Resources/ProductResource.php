@@ -16,8 +16,7 @@ class ProductResource extends JsonResource
         $firstUrl  = $firstImage  ? (str_starts_with($firstImage->path,  'http') ? $firstImage->path  : asset('storage/' . $firstImage->path))  : null;
         $secondUrl = $secondImage ? (str_starts_with($secondImage->path, 'http') ? $secondImage->path : asset('storage/' . $secondImage->path)) : null;
 
-        // Motivos de moderação são internos: só o dono do anúncio ou um admin veem.
-        // (sellerProfile do viewer carrega uma vez; seller_id é coluna, sem N+1.)
+        // Motivos de moderação visíveis só ao dono do anúncio ou a um admin.
         $viewer           = auth()->user();
         $canSeeModeration = $viewer !== null && (
             $viewer->hasRole('admin') || $viewer->sellerProfile?->id === $this->seller_id
@@ -30,10 +29,10 @@ class ProductResource extends JsonResource
             'description'            => $this->description,
             'condition'              => $this->condition,
             'condition_label'        => $this->conditionLabel(),
-            // Cents — canonical names kept for API consumers
+            // Valores em centavos (nomes canônicos da API)
             'price_cents'            => $this->price_cents,
             'compare_at_price_cents' => $this->compare_at_price_cents,
-            // Aliases used by the Vue frontend
+            // Aliases usados pelo frontend
             'price'                  => $this->price_cents,
             'original_price'         => $this->compare_at_price_cents,
             'size'                   => $this->size,
@@ -46,10 +45,10 @@ class ProductResource extends JsonResource
             ]),
             'is_boosted'             => $this->is_boosted,
             'view_count'             => $this->view_count,
-            // Image aliases — ProductCard uses cover_image + second_image
+            // Aliases de imagem usados pelo ProductCard
             'cover_image'            => $firstUrl,
             'second_image'           => $secondUrl,
-            'main_image'             => $firstUrl,   // kept for backwards compat
+            'main_image'             => $firstUrl,   // compat
             'images'                 => ProductImageResource::collection($this->whenLoaded('images')),
             'seller'                 => new SellerProfileResource($this->whenLoaded('seller')),
             'category'               => new CategoryResource($this->whenLoaded('category')),

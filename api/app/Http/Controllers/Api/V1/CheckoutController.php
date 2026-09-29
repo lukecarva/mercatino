@@ -12,7 +12,7 @@ class CheckoutController extends Controller
     public function __invoke(Request $request, CreateOrder $action): JsonResponse
     {
         $data = $request->validate([
-            // Endereço: id de um endereço salvo OU objeto inline (criado no pedido).
+            // Endereço: id salvo ou objeto inline.
             'address_id'                    => ['required_without:address', 'nullable', 'integer'],
             'address'                       => ['required_without:address_id', 'nullable', 'array'],
             'address.name'                  => ['required_with:address', 'string', 'max:100'],
@@ -29,8 +29,7 @@ class CheckoutController extends Controller
             'card_token'                    => ['required_if:payment_method,credit_card', 'nullable', 'string'],
             'coupon_code'                   => ['nullable', 'string', 'max:30'],
 
-            // Frete: o cliente escolhe a OPÇÃO (id); o preço é resolvido no
-            // servidor (ShippingService). Nunca aceitamos o valor do frete do cliente.
+            // Frete: cliente escolhe a opção; o preço é resolvido no servidor.
             'shipping'                      => ['nullable', 'array'],
             'shipping.*.seller_id'          => ['required', 'integer'],
             'shipping.*.shipping_option_id' => ['required', 'string'],

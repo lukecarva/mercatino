@@ -9,10 +9,7 @@ class UserResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        // Dados de contato (PII) só são expostos ao próprio usuário ou a um admin.
-        // Este resource é reaproveitado para representar OUTROS usuários em contextos
-        // públicos (reviews/loja) e entre partes (ofertas, disputas, chat, pedidos),
-        // onde e-mail/telefone não devem vazar.
+        // PII (e-mail/telefone) só para o próprio usuário ou admin.
         $viewer    = $request->user();
         $canSeePii = $viewer !== null
             && ((int) $viewer->id === (int) $this->id || $viewer->hasRole('admin'));

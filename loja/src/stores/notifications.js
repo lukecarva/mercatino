@@ -12,7 +12,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
       const { data } = await api.get('/notifications')
       list.value = data.data ?? []
     } catch {
-      // Fallback de demo apenas em dev (import() eliminado do bundle de produção).
+      // Fallback de demo apenas em dev.
       if (import.meta.env.DEV) {
         const { MOCK_NOTIFICATIONS } = await import('@/lib/mocks')
         list.value = MOCK_NOTIFICATIONS

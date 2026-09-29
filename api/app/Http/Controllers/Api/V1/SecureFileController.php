@@ -31,7 +31,7 @@ class SecureFileController extends Controller
     {
         abort_if($path === null || ! Storage::disk('local')->exists($path), 404);
 
-        // Inline (ex.: <img src> com a URL assinada), a partir do disco privado.
+        // Entrega inline a partir do disco privado.
         return Storage::disk('local')->response($path);
     }
 }

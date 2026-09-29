@@ -31,7 +31,7 @@ class BecomeSeller
                 'seller_terms_accepted_at' => now(),
             ]);
 
-            // seller_subscriptions.seller_id FK references users.id (not seller_profiles.id)
+            // seller_subscriptions.seller_id referencia users.id
             SellerSubscription::create([
                 'seller_id'          => $user->id,
                 'plan_id'            => $freePlan->id,

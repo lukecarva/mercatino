@@ -20,7 +20,7 @@ class OnboardingRequest extends FormRequest
                 'required', 'string', 'max:18',
                 function ($attribute, $value, $fail) {
                     $digits = preg_replace('/\D/', '', $value);
-                    if (strlen($digits) < 11) return; // comprimento mínimo validado em outro momento
+                    if (strlen($digits) < 11) return; // tamanho mínimo validado em outra regra
                     $taken = \App\Models\SellerProfile::whereRaw(
                         "REPLACE(REPLACE(REPLACE(document, '.', ''), '-', ''), '/', '') = ?",
                         [$digits]
@@ -30,7 +30,7 @@ class OnboardingRequest extends FormRequest
                     }
                 },
             ], // CPF ou CNPJ
-            'accepted_terms' => ['required', 'accepted'],         // must be true/1/"true"/"1"/"on"/"yes"
+            'accepted_terms' => ['required', 'accepted'],         // aceita true/1/on/yes
         ];
     }
 

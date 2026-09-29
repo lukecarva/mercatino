@@ -63,10 +63,7 @@ class OrderResource extends Resource
         return implode(' · ', array_filter($parts, fn ($p) => trim($p, ' ,')));
     }
 
-    // ── Infolist — usa Schema (Filament v5) ──────────────────────────────────
-    // Filament\Infolists\Infolist foi removido em v5; tudo passa por Schema.
-    // Componentes de exibição: Section (Schemas) + Placeholder (Forms).
-
+    // ── Infolist (view page) ──────────────────────────────────────────────────
     public static function infolist(Schema $schema): Schema
     {
         return $schema->schema([

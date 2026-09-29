@@ -122,8 +122,7 @@ let hydrated = false
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
-  // Hidrata o usuário uma única vez na carga do app (modo cookie: tenta GET /me;
-  // se não houver sessão válida, o usuário segue como visitante sem redirect).
+  // Hidrata o usuário uma única vez na carga do app.
   if (!hydrated && !auth.user) {
     hydrated = true
     await auth.fetchUser()

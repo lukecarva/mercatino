@@ -13,8 +13,7 @@ function xsrfToken() {
   return match ? decodeURIComponent(match[1]) : ''
 }
 
-// Modo cookie: canais privados autorizam via /broadcasting/auth usando a sessão
-// (cookie) + header CSRF — sem Bearer token.
+// Canais privados autorizam via /broadcasting/auth (sessão + CSRF).
 export function createEcho() {
   echoInstance = new Echo({
     broadcaster: 'pusher',

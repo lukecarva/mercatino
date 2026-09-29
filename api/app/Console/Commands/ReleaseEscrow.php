@@ -19,8 +19,7 @@ class ReleaseEscrow extends Command
         $days      = (int) Setting::get('platform.payout_days', 7);
         $threshold = now()->subDays($days);
 
-        // Elegíveis: enviados/entregues, cujo prazo venceu (conta a partir da entrega
-        // quando registrada, senão do envio) e cujo pedido-mãe não tem disputa ativa.
+        // Elegíveis: enviados/entregues com prazo vencido e sem disputa ativa.
         $subOrders = SubOrder::query()
             ->whereIn('status', ['shipped', 'delivered'])
             ->whereNotNull('shipped_at')
@@ -35,8 +34,7 @@ class ReleaseEscrow extends Command
         $totalCents = 0;
 
         foreach ($subOrders as $subOrder) {
-            // execute() retorna null quando não havia nada a liberar (corrida com
-            // a confirmação manual); só contabilizamos liberações efetivas.
+            // Conta apenas liberações efetivas.
             $result = $confirmReceipt->execute($subOrder, auto: true);
 
             if ($result !== null) {
