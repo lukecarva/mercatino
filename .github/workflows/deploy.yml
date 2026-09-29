@@ -98,6 +98,11 @@ jobs:
     name: Deploy Backend
     needs: [test-backend, build-frontend]
     runs-on: ubuntu-latest
+    # Deploy ao servidor só roda quando habilitado. Para ligar, defina a
+    # variável DEPLOY_ENABLED=true e os secrets SSH_HOST, SSH_USER,
+    # APP_DOMAIN e SSH_PRIVATE_KEY no repositório. Sem isso, os jobs de
+    # deploy/smoke são pulados — os testes e o build seguem rodando.
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -202,6 +207,7 @@ jobs:
     name: Deploy Frontend
     needs: [build-frontend, deploy-backend]
     runs-on: ubuntu-latest
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
 
     steps:
       - name: Setup SSH
@@ -242,6 +248,7 @@ jobs:
     name: Smoke Test
     needs: [deploy-backend, deploy-frontend]
     runs-on: ubuntu-latest
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
 
     steps:
       - name: Test origin directly (bypass Cloudflare)
