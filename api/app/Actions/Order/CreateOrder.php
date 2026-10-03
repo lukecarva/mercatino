@@ -2,18 +2,17 @@
 
 namespace App\Actions\Order;
 
+use App\Actions\Payment\ApprovePayment;
 use App\Models\Address;
 use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\CouponUse;
-use App\Models\LedgerEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\SubOrder;
 use App\Models\User;
-use App\Actions\Payment\ApprovePayment;
 use App\Services\MercadoPagoService;
 use App\Services\ShippingService;
 use Illuminate\Support\Facades\DB;
@@ -25,14 +24,15 @@ class CreateOrder
         private MercadoPagoService $mp,
         private ApprovePayment $approvePayment,
         private ShippingService $shipping,
+        private CancelOrder $cancelOrder,
     ) {}
 
     public function execute(User $buyer, array $data): Order
     {
-        return DB::transaction(function () use ($buyer, $data) {
+        $order = DB::transaction(function () use ($buyer, $data) {
             $address = $this->resolveAddress($buyer, $data);
 
-            $items = CartItem::with(['product.seller'])
+            $items = CartItem::with(['product.seller.plan', 'product.images'])
                 ->where('user_id', $buyer->id)
                 ->get()
                 ->filter(fn ($i) => $i->product !== null);
@@ -56,9 +56,9 @@ class CreateOrder
 
             // Aplica cupom
             $discountCents = 0;
-            $coupon        = null;
-            if (!empty($data['coupon_code'])) {
-                $coupon        = $this->applyCoupon($data['coupon_code'], $buyer->id, $items->sum(fn ($i) => $i->product->price_cents));
+            $coupon = null;
+            if (! empty($data['coupon_code'])) {
+                $coupon = $this->applyCoupon($data['coupon_code'], $buyer->id, $items->sum(fn ($i) => $i->product->price_cents));
                 $discountCents = $this->calculateDiscount($coupon, $items->sum(fn ($i) => $i->product->price_cents));
             }
 
@@ -67,54 +67,54 @@ class CreateOrder
 
             $subtotalCents = $items->sum(fn ($i) => $i->product->price_cents);
             $shippingCents = array_sum($shippingBySeller);
-            $totalCents    = $subtotalCents + $shippingCents - $discountCents;
+            $totalCents = $subtotalCents + $shippingCents - $discountCents;
 
             // Cria pedido principal
             $order = Order::create([
-                'buyer_id'        => $buyer->id,
-                'coupon_id'       => $coupon?->id,
-                'code'            => Order::generateCode(),
-                'status'          => 'pending_payment',
-                'payment_method'  => $data['payment_method'],
-                'subtotal_cents'  => $subtotalCents,
-                'shipping_cents'  => $shippingCents,
-                'discount_cents'  => $discountCents,
-                'total_cents'     => $totalCents,
-                'shipping_address'=> $address->toSnapshot(),
+                'buyer_id' => $buyer->id,
+                'coupon_id' => $coupon?->id,
+                'code' => Order::generateCode(),
+                'status' => 'pending_payment',
+                'payment_method' => $data['payment_method'],
+                'subtotal_cents' => $subtotalCents,
+                'shipping_cents' => $shippingCents,
+                'discount_cents' => $discountCents,
+                'total_cents' => $totalCents,
+                'shipping_address' => $address->toSnapshot(),
             ]);
 
             // Cria sub-pedidos por vendedor
             $grouped = $items->groupBy(fn ($i) => $i->product->seller_id);
             foreach ($grouped as $sellerId => $sellerItems) {
-                $sellerSubtotal    = $sellerItems->sum(fn ($i) => $i->product->price_cents);
-                $commissionRate    = $sellerItems->first()->product->seller->plan->commission_rate ?? 18;
-                $commissionCents   = (int) ($sellerSubtotal * $commissionRate / 100);
-                $sellerNetCents    = $sellerSubtotal - $commissionCents;
-                $sellerShipping    = $shippingBySeller[$sellerId] ?? throw ValidationException::withMessages([
+                $sellerSubtotal = $sellerItems->sum(fn ($i) => $i->product->price_cents);
+                $commissionRate = $sellerItems->first()->product->seller->plan->commission_rate ?? 18;
+                $commissionCents = (int) ($sellerSubtotal * $commissionRate / 100);
+                $sellerNetCents = $sellerSubtotal - $commissionCents;
+                $sellerShipping = $shippingBySeller[$sellerId] ?? throw ValidationException::withMessages([
                     'shipping' => ['Selecione o frete para todos os vendedores do pedido.'],
                 ]);
 
                 $subOrder = SubOrder::create([
-                    'order_id'        => $order->id,
-                    'seller_id'       => $sellerId,
-                    'status'          => 'pending_payment',
-                    'subtotal_cents'  => $sellerSubtotal,
-                    'commission_cents'=> $commissionCents,
-                    'seller_net_cents'=> $sellerNetCents,
-                    'shipping_cents'  => $sellerShipping,
+                    'order_id' => $order->id,
+                    'seller_id' => $sellerId,
+                    'status' => 'pending_payment',
+                    'subtotal_cents' => $sellerSubtotal,
+                    'commission_cents' => $commissionCents,
+                    'seller_net_cents' => $sellerNetCents,
+                    'shipping_cents' => $sellerShipping,
                 ]);
 
                 foreach ($sellerItems as $item) {
-                    $product   = $item->product;
+                    $product = $item->product;
                     $mainImage = $product->images->first();
 
                     OrderItem::create([
                         'sub_order_id' => $subOrder->id,
-                        'product_id'   => $product->id,
-                        'title'        => $product->title,
-                        'price_cents'  => $product->price_cents,
-                        'condition'    => $product->condition,
-                        'image_url'    => $mainImage ? asset('storage/' . $mainImage->path) : null,
+                        'product_id' => $product->id,
+                        'title' => $product->title,
+                        'price_cents' => $product->price_cents,
+                        'condition' => $product->condition,
+                        'image_url' => $mainImage ? asset('storage/'.$mainImage->path) : null,
                     ]);
 
                     // Marca produto como vendido
@@ -125,29 +125,48 @@ class CreateOrder
             // Registra uso de cupom
             if ($coupon) {
                 CouponUse::create([
-                    'coupon_id'     => $coupon->id,
-                    'user_id'       => $buyer->id,
-                    'order_id'      => $order->id,
-                    'discount_cents'=> $discountCents,
+                    'coupon_id' => $coupon->id,
+                    'user_id' => $buyer->id,
+                    'order_id' => $order->id,
+                    'discount_cents' => $discountCents,
                 ]);
                 $coupon->increment('uses_count');
             }
 
-            // Cria pagamento
-            $payment = $this->createPayment($order, $data);
+            // Registro de pagamento pendente. A chamada ao gateway (I/O de rede)
+            // fica fora da transação — ver finalizePayment().
+            Payment::create([
+                'order_id' => $order->id,
+                'method' => $data['payment_method'],
+                'status' => 'pending',
+                'amount_cents' => $order->total_cents,
+            ]);
 
-            // Limpa carrinho
-            CartItem::where('user_id', $buyer->id)->delete();
-
-            return $order->load(['subOrders.items', 'subOrders.seller', 'payment']);
+            return $order;
         });
+
+        // Fora da transação: comunica com o gateway. Em caso de falha, cancela o
+        // pedido já criado (devolve os produtos à vitrine) e propaga o erro.
+        try {
+            $this->finalizePayment($order, $data);
+        } catch (\Throwable $e) {
+            $this->cancelOrder->execute($order);
+            throw $e;
+        }
+
+        CartItem::where('user_id', $buyer->id)->delete();
+
+        return $order->load(['subOrders.items', 'subOrders.seller', 'payment']);
     }
 
     private function applyCoupon(string $code, int $userId, int $subtotalCents): Coupon
     {
-        $coupon = Coupon::where('code', strtoupper($code))->first();
+        // Lock da linha do cupom: serializa checkouts concorrentes do mesmo
+        // cupom, tornando a checagem de uso + o incremento atômicos (teto global
+        // e uso único por usuário).
+        $coupon = Coupon::where('code', strtoupper($code))->lockForUpdate()->first();
 
-        if (!$coupon || !$coupon->isValid()) {
+        if (! $coupon || ! $coupon->isValid()) {
             throw ValidationException::withMessages(['coupon_code' => ['Cupom inválido ou expirado.']]);
         }
 
@@ -180,24 +199,24 @@ class CreateOrder
      */
     private function resolveAddress(User $buyer, array $data): Address
     {
-        if (!empty($data['address_id'])) {
+        if (! empty($data['address_id'])) {
             return Address::where('user_id', $buyer->id)->findOrFail($data['address_id']);
         }
 
         $a = $data['address'] ?? [];
 
         return Address::create([
-            'user_id'      => $buyer->id,
-            'name'         => $a['name'],
-            'phone'        => $a['phone'] ?? null,
-            'zip_code'     => $a['zip_code'],
-            'street'       => $a['street'],
-            'number'       => $a['number'],
-            'complement'   => $a['complement'] ?? null,
+            'user_id' => $buyer->id,
+            'name' => $a['name'],
+            'phone' => $a['phone'] ?? null,
+            'zip_code' => $a['zip_code'],
+            'street' => $a['street'],
+            'number' => $a['number'],
+            'complement' => $a['complement'] ?? null,
             'neighborhood' => $a['neighborhood'],
-            'city'         => $a['city'],
-            'state'        => $a['state'],
-            'country'      => 'BR',
+            'city' => $a['city'],
+            'state' => $a['state'],
+            'country' => 'BR',
         ]);
     }
 
@@ -206,7 +225,7 @@ class CreateOrder
      * O preço vem SEMPRE do servidor (ShippingService), nunca do payload — o
      * cliente só informa qual opção (id). Opção desconhecida é rejeitada.
      *
-     * @return array<int|string, int>  [seller_id => price_cents]
+     * @return array<int|string, int> [seller_id => price_cents]
      */
     private function resolveShipping(array $shipping): array
     {
@@ -228,31 +247,31 @@ class CreateOrder
         return $map;
     }
 
-    private function createPayment(Order $order, array $data): Payment
+    /**
+     * Comunica com o gateway (fora da transação de criação do pedido) e preenche
+     * o pagamento pendente com os dados retornados. Aprova de imediato quando o
+     * gateway já devolve o pagamento pago (cartão aprovado na hora ou modo mock).
+     */
+    private function finalizePayment(Order $order, array $data): void
     {
+        $payment = $order->payment()->firstOrFail();
+
         $paymentData = match ($data['payment_method']) {
-            'pix'         => $this->mp->createPixPayment($order),
+            'pix' => $this->mp->createPixPayment($order),
             'credit_card' => $this->mp->createCardPayment($order, $data['card_token'] ?? ''),
-            default       => [],
+            default => [],
         };
 
-        $payment = Payment::create([
-            'order_id'           => $order->id,
-            'method'             => $data['payment_method'],
-            'status'             => 'pending',
-            'amount_cents'       => $order->total_cents,
-            'provider_payment_id'=> $paymentData['provider_payment_id'] ?? null,
-            'pix_qr_code'        => $paymentData['pix_qr_code'] ?? null,
-            'pix_qr_base64'      => $paymentData['pix_qr_base64'] ?? null,
-            'pix_expiration'     => $paymentData['pix_expiration'] ?? null,
-            'provider_data'      => $paymentData['provider_data'] ?? null,
+        $payment->update([
+            'provider_payment_id' => $paymentData['provider_payment_id'] ?? null,
+            'pix_qr_code' => $paymentData['pix_qr_code'] ?? null,
+            'pix_qr_base64' => $paymentData['pix_qr_base64'] ?? null,
+            'pix_expiration' => $paymentData['pix_expiration'] ?? null,
+            'provider_data' => $paymentData['provider_data'] ?? null,
         ]);
 
-        // Pagamento já aprovado pelo gateway: move o pedido para pago.
         if (in_array($paymentData['status'] ?? null, ['approved', 'paid'], true)) {
             $this->approvePayment->execute($payment);
         }
-
-        return $payment;
     }
 }
