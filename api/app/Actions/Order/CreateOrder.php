@@ -15,6 +15,7 @@ use App\Models\SubOrder;
 use App\Models\User;
 use App\Services\MercadoPagoService;
 use App\Services\ShippingService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -54,18 +55,24 @@ class CreateOrder
                 throw ValidationException::withMessages(['cart' => ['Os itens do carrinho não estão mais disponíveis.']]);
             }
 
-            // Aplica cupom
+            // Subtotais por vendedor: base da comissão e do cupom (que é do vendedor).
+            $sellerSubtotals = $items
+                ->groupBy(fn ($i) => $i->product->seller_id)
+                ->map(fn ($g) => $g->sum(fn ($i) => $i->product->price_cents));
+
+            // O cupom pertence a um vendedor: o desconto incide apenas sobre os itens
+            // do emissor e é financiado por ele (abatido do seller_net_cents adiante).
             $discountCents = 0;
             $coupon = null;
             if (! empty($data['coupon_code'])) {
-                $coupon = $this->applyCoupon($data['coupon_code'], $buyer->id, $items->sum(fn ($i) => $i->product->price_cents));
-                $discountCents = $this->calculateDiscount($coupon, $items->sum(fn ($i) => $i->product->price_cents));
+                $coupon = $this->applyCoupon($data['coupon_code'], $buyer->id, $sellerSubtotals);
+                $discountCents = $this->calculateDiscount($coupon, (int) $sellerSubtotals->get($coupon->seller_id, 0));
             }
 
             // Frete resolvido no servidor (preço pela opção escolhida), por vendedor.
             $shippingBySeller = $this->resolveShipping($data['shipping'] ?? []);
 
-            $subtotalCents = $items->sum(fn ($i) => $i->product->price_cents);
+            $subtotalCents = (int) $sellerSubtotals->sum();
             $shippingCents = array_sum($shippingBySeller);
             $totalCents = $subtotalCents + $shippingCents - $discountCents;
 
@@ -89,7 +96,10 @@ class CreateOrder
                 $sellerSubtotal = $sellerItems->sum(fn ($i) => $i->product->price_cents);
                 $commissionRate = $sellerItems->first()->product->seller->plan->commission_rate ?? 18;
                 $commissionCents = (int) ($sellerSubtotal * $commissionRate / 100);
-                $sellerNetCents = $sellerSubtotal - $commissionCents;
+
+                // O vendedor emissor do cupom financia o desconto: abate do seu líquido.
+                $sellerDiscount = ($coupon && (int) $coupon->seller_id === (int) $sellerId) ? $discountCents : 0;
+                $sellerNetCents = $sellerSubtotal - $commissionCents - $sellerDiscount;
                 $sellerShipping = $shippingBySeller[$sellerId] ?? throw ValidationException::withMessages([
                     'shipping' => ['Selecione o frete para todos os vendedores do pedido.'],
                 ]);
@@ -159,7 +169,14 @@ class CreateOrder
         return $order->load(['subOrders.items', 'subOrders.seller', 'payment']);
     }
 
-    private function applyCoupon(string $code, int $userId, int $subtotalCents): Coupon
+    /**
+     * Valida o cupom e garante que ele se aplica ao carrinho. O cupom pertence a
+     * um vendedor (seller_id): só é aceito quando há itens desse vendedor no
+     * carrinho, e o mínimo incide sobre o subtotal do emissor.
+     *
+     * @param  Collection<int, int>  $sellerSubtotals  [seller_id => subtotal_cents]
+     */
+    private function applyCoupon(string $code, int $userId, Collection $sellerSubtotals): Coupon
     {
         // Lock da linha do cupom: serializa checkouts concorrentes do mesmo
         // cupom, tornando a checagem de uso + o incremento atômicos (teto global
@@ -170,7 +187,15 @@ class CreateOrder
             throw ValidationException::withMessages(['coupon_code' => ['Cupom inválido ou expirado.']]);
         }
 
-        if ($subtotalCents < $coupon->min_order_cents) {
+        $sellerSubtotal = (int) $sellerSubtotals->get($coupon->seller_id, 0);
+
+        if ($sellerSubtotal === 0) {
+            throw ValidationException::withMessages([
+                'coupon_code' => ['Este cupom não se aplica aos itens do carrinho.'],
+            ]);
+        }
+
+        if ($sellerSubtotal < $coupon->min_order_cents) {
             throw ValidationException::withMessages([
                 'coupon_code' => ['Pedido abaixo do valor mínimo para este cupom.'],
             ]);
