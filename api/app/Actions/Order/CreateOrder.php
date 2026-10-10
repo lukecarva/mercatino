@@ -10,6 +10,7 @@ use App\Models\CouponUse;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\SubOrder;
 use App\Models\User;
@@ -94,7 +95,7 @@ class CreateOrder
             $grouped = $items->groupBy(fn ($i) => $i->product->seller_id);
             foreach ($grouped as $sellerId => $sellerItems) {
                 $sellerSubtotal = $sellerItems->sum(fn ($i) => $i->product->price_cents);
-                $commissionRate = $sellerItems->first()->product->seller->plan->commission_rate ?? 18;
+                $commissionRate = $sellerItems->first()->product->seller->plan?->commission_rate ?? Plan::DEFAULT_COMMISSION_RATE;
                 $commissionCents = (int) ($sellerSubtotal * $commissionRate / 100);
 
                 // O vendedor emissor do cupom financia o desconto: abate do seu líquido.
@@ -219,8 +220,9 @@ class CreateOrder
 
     /**
      * Resolve o endereço de entrega: um endereço salvo do próprio comprador
-     * (address_id, escopado) OU um endereço inline enviado no checkout, que é
-     * então persistido para o comprador.
+     * (address_id, escopado) OU um endereço inline enviado no checkout. O inline
+     * é deduplicado por comprador — checkouts repetidos do mesmo endereço reusam
+     * a linha existente em vez de acumular duplicatas.
      */
     private function resolveAddress(User $buyer, array $data): Address
     {
@@ -230,7 +232,7 @@ class CreateOrder
 
         $a = $data['address'] ?? [];
 
-        return Address::create([
+        return Address::firstOrCreate([
             'user_id' => $buyer->id,
             'name' => $a['name'],
             'phone' => $a['phone'] ?? null,

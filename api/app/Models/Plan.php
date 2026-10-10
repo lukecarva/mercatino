@@ -10,6 +10,12 @@ class Plan extends Model
 {
     use HasFactory;
 
+    /**
+     * Comissão (%) aplicada quando o vendedor não tem plano associado.
+     * Espelha o default da coluna plans.commission_rate.
+     */
+    public const DEFAULT_COMMISSION_RATE = 18;
+
     protected $fillable = [
         'name', 'slug', 'price_month_cents', 'price_year_cents',
         'commission_rate', 'max_active_listings', 'included_boosts_per_cycle',
@@ -20,8 +26,8 @@ class Plan extends Model
     protected function casts(): array
     {
         return [
-            'features'           => 'array',
-            'is_active'          => 'boolean',
+            'features' => 'array',
+            'is_active' => 'boolean',
             'max_active_listings' => 'integer',
         ];
     }
