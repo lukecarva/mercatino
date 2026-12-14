@@ -13,11 +13,6 @@ anúncio e moderação, carrinho multi-vendedor, checkout com Pix, repasse em
 **custódia (escrow)** por vendedor, mensagens em tempo real, ofertas de preço,
 avaliações, disputas e um painel administrativo de moderação.
 
-Duas garantias de integridade sustentam o projeto: **o servidor é a fonte da
-verdade de preço e frete** (o cliente nunca define o valor cobrado) e **o
-dinheiro do comprador fica retido em escrow** até a confirmação de entrega,
-quando é liberado ao vendedor descontada a comissão do plano.
-
 > 🧪 **Projeto de portfólio.** A loja "Mercatino", os vendedores, produtos e
 > todos os dados de demonstração são **fictícios** e gerados por *seeders*.
 > O pagamento roda em **modo simulado** por padrão (sem credenciais reais).
